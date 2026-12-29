@@ -2,6 +2,7 @@ package sb;
 
 import android.app.*;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.graphics.drawable.*;
 import android.opengl.*;
@@ -25,7 +26,7 @@ public final class Bg implements TextureView.SurfaceTextureListener, Application
 
   static Bg one; static final Handler MAIN = new Handler(Looper.getMainLooper());
   static final int UNIFORM_BYTES = 1024;
-  volatile boolean stopped, visible; volatile SurfaceTexture surface; volatile int viewW, viewH; volatile float x = -1e4f, y = -1e4f, down, density = 1; volatile float share = .5f; volatile int frames;
+  volatile boolean stopped, visible; volatile SurfaceTexture surface; volatile int viewW, viewH; volatile float x = -1e4f, y = -1e4f, down, density = 1; volatile float share = .5f; volatile int frames; volatile String gl = "OpenGL not started";
   final Object lock = new Object(); Application app; Thread thread; WeakReference<Activity> on; TextureView view;
   final WeakHashMap<View, Drawable> cleared = new WeakHashMap<>(); final WeakHashMap<Window, Boolean> watched = new WeakHashMap<>();
 
@@ -43,15 +44,16 @@ public final class Bg implements TextureView.SurfaceTextureListener, Application
     thread = new Thread(this, "sunbird-phone-shader"); thread.start(); MAIN.postDelayed(tick, 500); MAIN.postDelayed(() -> { try { report(); } catch (Throwable e) { log(1, "reporting: " + e); } }, 15000);
   }
   /** The theme can change at any time, and Discord builds its screens late, so look again now and then. */
-  final Runnable tick = new Runnable() { public void run() { if (stopped) return; try { Activity a = on == null ? null : on.get(); boolean w = wanted(); if (view != null) view.setVisibility(w ? View.VISIBLE : View.GONE); if (a != null && w) { attach(a); clear(a); } else if (!w) restore(); } catch (Throwable e) { log(1, "watching: " + e); } MAIN.postDelayed(this, 1000); } };
+  final Runnable tick = new Runnable() { public void run() { if (stopped) return; try { Activity a = on == null ? null : on.get(); boolean w = wanted(); if (view != null) view.setVisibility(w ? View.VISIBLE : View.GONE); if (a != null && w) { attach(a); if (frames > 0) clear(a); } else if (!w) restore(); stage(); } catch (Throwable e) { log(1, "watching: " + e); } MAIN.postDelayed(this, 1000); } };
 
   void end() { stopped = true; MAIN.removeCallbacks(tick); if (app != null) app.unregisterActivityLifecycleCallbacks(this); restore(); drop(); synchronized (lock) { lock.notifyAll(); } }
   void drop() { TextureView v = view; view = null; if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); }
 
   void attach(Activity a) {
-    if (!a.getClass().getName().startsWith("com.discord")) return;
     View c = a.findViewById(android.R.id.content); if (!(c instanceof ViewGroup) || ((ViewGroup) c).getChildCount() == 0) { on = new WeakReference<>(a); return; }
     ViewGroup g = (ViewGroup) c; on = new WeakReference<>(a); density = a.getResources().getDisplayMetrics().density; watch(a.getWindow());
+    // Android doesn't wipe what nothing covers, so see-through screens smear unless something solid is behind them. Left in place on stop, as the theme may still be see-through.
+    if (!(g.getBackground() instanceof ColorDrawable) || ((ColorDrawable) g.getBackground()).getAlpha() != 255) g.setBackgroundColor(Color.BLACK);
     if (view != null && view.getParent() == g) { if (g.indexOfChild(view) != 0) { drop(); } else return; }
     drop(); TextureView v = new TextureView(a); v.setOpaque(true); v.setScaleY(-1); /* OpenGL counts rows from the bottom, the themes from the top */ v.setSurfaceTextureListener(this);
     v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS); v.setClickable(false); v.setFocusable(false); view = v; g.addView(v, 0, new ViewGroup.LayoutParams(-1, -1)); log(2, "added behind " + a.getClass().getName());
@@ -62,6 +64,11 @@ public final class Bg implements TextureView.SurfaceTextureListener, Application
     if (v == view || v.getWidth() < w || v.getHeight() < h * 9 / 10) return; Drawable d = v.getBackground();
     if (depth < 2 && d instanceof ColorDrawable && ((ColorDrawable) d).getAlpha() == 255) { if (!cleared.containsKey(v)) log(2, "cleared " + v.getClass().getName() + " #" + Integer.toHexString(((ColorDrawable) d).getColor())); cleared.put(v, d); v.setBackground(null); }
     if (depth < 2 && v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) clear(((ViewGroup) v).getChildAt(i), w, h, depth + 1);
+  }
+  /** How far the drawing got, kept for the plugin's message. */
+  void stage() {
+    Activity a = on == null ? null : on.get(); TextureView v = view;
+    log(9, (a == null ? "no Discord screen found" : "screen " + a.getClass().getName()) + (v == null ? ", picture not added" : ", picture " + v.getWidth() + "x" + v.getHeight() + (v.isShown() ? "" : " hidden") + (v.isHardwareAccelerated() ? "" : " without the graphics chip")) + (surface == null ? ", no surface" : "") + (visible ? "" : ", paused") + ", " + (thread != null && thread.isAlive() ? gl : "drawing thread ended"));
   }
   /** Logs which views could hide the picture: kinds, sizes and colors only, never what they say. */
   void report() {
@@ -88,7 +95,7 @@ public final class Bg implements TextureView.SurfaceTextureListener, Application
   /** The drawing thread lets go of it and frees it, so it never draws on a dead one. */
   public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { synchronized (lock) { if (surface == s) surface = null; lock.notifyAll(); } return false; }
   public void onSurfaceTextureUpdated(SurfaceTexture s) {}
-  public void onActivityResumed(Activity a) { try { if (a.getClass().getName().startsWith("com.discord")) { visible = true; attach(a); synchronized (lock) { lock.notifyAll(); } } } catch (Throwable e) { log(1, "resuming: " + e); } }
+  public void onActivityResumed(Activity a) { try { visible = true; attach(a); synchronized (lock) { lock.notifyAll(); } } catch (Throwable e) { log(1, "resuming: " + e); } }
   public void onActivityPaused(Activity a) { if (on != null && on.get() == a) visible = false; }
   public void onActivityDestroyed(Activity a) { if (on != null && on.get() == a) { drop(); on = null; } }
   public void onActivityCreated(Activity a, Bundle b) {} public void onActivityStarted(Activity a) {} public void onActivityStopped(Activity a) {} public void onActivitySaveInstanceState(Activity a, Bundle b) {}
@@ -117,7 +124,7 @@ public final class Bg implements TextureView.SurfaceTextureListener, Application
     int nw = Math.max(16, Math.round(viewW * share)), nh = Math.max(16, Math.round(viewH * share)); boolean sized = nw != w || nh != h;
     if (sized) { if (out != EGL14.EGL_NO_SURFACE) { EGL14.eglMakeCurrent(dpy, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(dpy, out); } s.setDefaultBufferSize(nw, nh); out = EGL14.eglCreateWindowSurface(dpy, cfg, s, new int[]{EGL14.EGL_NONE}, 0); if (out == EGL14.EGL_NO_SURFACE) throw new RuntimeException("no drawing surface"); w = nw; h = nh; frame = 0; }
     if (!EGL14.eglMakeCurrent(dpy, out, out, ctx)) throw new RuntimeException("OpenGL error " + EGL14.eglGetError());
-    if (ubo == 0) { int[] b = new int[1]; GLES30.glGenBuffers(1, b, 0); ubo = b[0]; GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, ubo); GLES30.glBufferData(GLES30.GL_UNIFORM_BUFFER, UNIFORM_BYTES, null, GLES30.GL_DYNAMIC_DRAW); int[] a = new int[1]; GLES30.glGenVertexArrays(1, a, 0); GLES30.glBindVertexArray(a[0]); String ext = GLES30.glGetString(GLES30.GL_EXTENSIONS); half = ext.contains("EXT_color_buffer_float") || ext.contains("EXT_color_buffer_half_float"); log(2, "drawing with " + GLES30.glGetString(GLES30.GL_RENDERER)); }
+    if (ubo == 0) { int[] b = new int[1]; GLES30.glGenBuffers(1, b, 0); ubo = b[0]; GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, ubo); GLES30.glBufferData(GLES30.GL_UNIFORM_BUFFER, UNIFORM_BYTES, null, GLES30.GL_DYNAMIC_DRAW); int[] a = new int[1]; GLES30.glGenVertexArrays(1, a, 0); GLES30.glBindVertexArray(a[0]); String ext = GLES30.glGetString(GLES30.GL_EXTENSIONS); half = ext.contains("EXT_color_buffer_float") || ext.contains("EXT_color_buffer_half_float"); gl = GLES30.glGetString(GLES30.GL_RENDERER); log(2, "drawing with " + gl); }
     String[] p = program(have); if (p != null) load(p); if (main == 0) { GLES30.glClearColor(0, 0, 0, 1); GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT); EGL14.eglSwapBuffers(dpy, out); return false; }
     if (state != 0 && (sized || p != null)) buffers();
     long t = SystemClock.elapsedRealtimeNanos(); block.clear(); uniforms(block, w, h, x * w / Math.max(1, viewW), y * h / Math.max(1, viewH), (SystemClock.elapsedRealtime() - began) / 1000f, density * w / Math.max(1, viewW), visible ? 1 : 0, down, frame); block.clear();

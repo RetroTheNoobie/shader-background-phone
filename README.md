@@ -10,7 +10,7 @@ Needs a 64-bit Android phone (Android 9 or later) with Sunbird.
 2. In Sunbird's settings, install it from the file, turn it on and tap **Allow Native Code**. Native code can do anything Discord can, so only accept it if you trust this repository.
 3. In Themes, pick the copy of your theme marked **(phone)**. The plugin makes one for each theme with a shader and leaves the originals alone.
 
-About 10 seconds later it says on screen whether it is drawing, or what went wrong. Turn a (phone) theme off before you turn the plugin off.
+About 10 seconds later it says on screen whether it is drawing, or what went wrong. Switch to a normal theme before you turn the plugin off: without it, a (phone) theme leaves smears on screen.
 
 ## What is here
 

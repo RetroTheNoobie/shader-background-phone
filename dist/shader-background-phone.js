@@ -1,13 +1,13 @@
 // @description Draws a theme's @shader background behind Discord on Android. Test version
-// @version 0.1.2
+// @version 0.1.3
 // @author Retro, from shader-background by acasamit and mantikafasi
 // @platform android-arm64
 // @permissions gateway native
 // @warning Downloads and runs native code inside Discord to draw background shaders
 
 // Only the exact library this was built with loads, wherever the link goes.
-const SHA256 = "1002743fde722918e58edbdc0bb7682d78bbedc0ee9ccf769a957664fd5adfef";
-const LINK = "https://raw.githubusercontent.com/RetroTheNoobie/shader-background-phone/v0.1.2/dist/shader-background-phone-arm64.so";
+const SHA256 = "7c82ad5aa4133a599dc01f95a1362053c3312263bafbd0af51c1485470113993";
+const LINK = "https://raw.githubusercontent.com/RetroTheNoobie/shader-background-phone/v0.1.3/dist/shader-background-phone-arm64.so";
 
 const say = (text) => phoenix.ui.toast("Shader background: " + text);
 // Built with a link, there is nothing to set.
@@ -59,9 +59,10 @@ async function start(given) {
   const on = themes.find((theme) => theme.active);
   const copy = on && themes.find((theme) => theme.id === on.id.replace(/\.theme\.css$/, ".phone.theme.css"));
   if (copy && copy.id !== on.id) return say(`pick "${copy.name}" in Themes`);
-  const [frames, wanted, problem] = (phoenix.native.call(id, "sunbird_shader_status") ?? "0\n0\n").split(/\n/, 3);
+  const [frames, wanted, problem, stage] = (phoenix.native.call(id, "sunbird_shader_status") ?? "0\n0\n").split(/\n/, 4);
+  phoenix.log.info(`frames ${frames}, shader ${wanted}, problem: ${problem || "none"}, ${stage}`);
   if (wanted !== "1") return say(problem || "this theme has no shader, pick one marked (phone) in Themes");
-  say(frames === "0" ? "not drawing. " + (problem || "No error given") : `drawing, ${frames} frames so far`);
+  say(frames === "0" ? `not drawing. ${problem || "No error given"} (${stage})` : `drawing, ${frames} frames so far`);
 }
 
 phoenix.onUnload(() => phoenix.storage.delete("starting"));

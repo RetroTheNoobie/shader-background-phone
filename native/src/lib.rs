@@ -42,10 +42,13 @@ fn api() -> Option<Api> { *API.read().unwrap_or_else(PoisonError::into_inner) }
 
 /// The last problem, for the plugin to show on screen.
 static PROBLEM: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// How far the drawing got, as the Java half last said.
+static STAGE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// Frames drawn since the library loaded.
 pub static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn log(level: u32, text: &str) {
+   if level == 9 { text.clone_into(&mut STAGE.lock().unwrap_or_else(PoisonError::into_inner)); return; }
    if level <= 1 { text.clone_into(&mut PROBLEM.lock().unwrap_or_else(PoisonError::into_inner)); }
    match api() { Some(api) => unsafe { (api.log)(api.context, level, text.as_ptr(), text.len()) }, None => eprintln!("{text}") }
 }
@@ -93,13 +96,15 @@ pub unsafe extern "C" fn sunbird_shader_event(arg: *const u8, len: usize, _reply
 }
 
 /// # Safety
-/// Called by Sunbird. Answers `frames`, whether the theme has a shader (0 or 1) and the last problem, a line each.
+/// Called by Sunbird. Answers `frames`, whether the theme has a shader (0 or 1) the
+/// last problem and how far the drawing got, a line each.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sunbird_shader_status(_arg: *const u8, _len: usize, reply: Reply, slot: *mut c_void) {
    guard((), || {
-      let problem = PROBLEM.lock().unwrap_or_else(PoisonError::into_inner).clone();
+      let problem = PROBLEM.lock().unwrap_or_else(PoisonError::into_inner).replace('\n', " ");
+      let stage = STAGE.lock().unwrap_or_else(PoisonError::into_inner).clone();
       let wanted = u8::from(background::WANTED.load(std::sync::atomic::Ordering::Acquire));
-      let text = format!("{}\n{wanted}\n{problem}", FRAMES.load(std::sync::atomic::Ordering::Relaxed));
+      let text = format!("{}\n{wanted}\n{problem}\n{stage}", FRAMES.load(std::sync::atomic::Ordering::Relaxed));
       unsafe { reply(slot, text.as_ptr(), text.len()) };
    });
 }
