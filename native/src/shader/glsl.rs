@@ -67,11 +67,24 @@ pub fn glsl(source: &ShaderSource) -> Result<Glsl, ShaderError> {
       let (buffer, image) = (name(BUFFER_BINDING), name(IMAGE_BINDING));
       Ok(Pass { code: unreserved(&code), buffer, image })
    };
+   let mut main = write(&fragment)?;
+   main.code = from_top(&main.code);
    Ok(Glsl {
-      main:  write(&fragment)?,
+      main,
       state: state.as_deref().map(write).transpose()?,
       image: None,
    })
+}
+
+/// The pass on screen counts its rows from the bottom and themes from the top.
+/// The buffer keeps the order it is read in, so only this pass is turned.
+fn from_top(code: &str) -> String {
+   let (version, rest) = code.split_once('\n').unwrap_or((code, ""));
+   let rest = rest.replace("gl_FragCoord", "sunbird_position").replace("dFdy(", "-dFdy(");
+   format!(
+      "{version}\nuniform highp float sunbird_height;\n#define sunbird_position \
+       vec4(gl_FragCoord.x, sunbird_height - gl_FragCoord.y, gl_FragCoord.zw)\n{rest}"
+   )
 }
 
 /// naga numbers a theme's `gl` as `gl_1`, but OpenGL keeps every name starting

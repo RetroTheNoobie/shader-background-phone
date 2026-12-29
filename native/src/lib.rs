@@ -44,6 +44,17 @@ fn api() -> Option<Api> { *API.read().unwrap_or_else(PoisonError::into_inner) }
 static PROBLEM: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// How far the drawing got, as the Java half last said.
 static STAGE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// Whether the shader stays off, as Discord died with it on screen last time.
+pub static HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// There while the shader is on screen. Leaving Discord removes it, so one
+/// found at the start means Discord died while drawing.
+static MARKER: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+pub fn mark(drawing: bool) {
+   if let Some(path) = &*MARKER.lock().unwrap_or_else(PoisonError::into_inner) {
+      let _ = if drawing { std::fs::write(path, b"") } else { std::fs::remove_file(path) };
+   }
+}
 /// Frames drawn since the library loaded.
 pub static FRAMES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -74,6 +85,12 @@ pub unsafe extern "C" fn sunbird_native_init(api: *const Api) -> i32 {
       *API.write().unwrap_or_else(PoisonError::into_inner) = Some(unsafe { *api });
       let Some(home) = query("home").map(std::path::PathBuf::from) else { return -4 };
       *background::THEMES.lock().unwrap_or_else(PoisonError::into_inner) = Some(theme::themes_dir(&home));
+      let marker = home.join("shader-background-phone.drawing");
+      let died = marker.exists();
+      *MARKER.lock().unwrap_or_else(PoisonError::into_inner) = Some(marker);
+      mark(false);
+      HELD.store(died, std::sync::atomic::Ordering::Release);
+      if died { warn!("Discord closed while the shader was on, so it stays off this time. Turn the plugin off and on to try again"); }
       theme::start(home);
       #[cfg(target_os = "android")]
       java::start();

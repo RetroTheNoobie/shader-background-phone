@@ -20,6 +20,8 @@ About 10 seconds later it says on screen whether it is drawing, or what went wro
 
 Build: `bash native/java/build.sh`, then `cargo build --release --target aarch64-linux-android` in `native/` with the Android NDK's clang as the linker.
 
+The shader is a layer of its own under Discord's window, drawn small and stretched, and held to about a fifth of the graphics chip's time. Heavy themes get blurrier first, then show fewer frames. If Discord dies while the shader is on screen, it stays off the next time.
+
 No sound data yet (`sunbird.audio` stays 0). `sunbird.mouse` is the last touch.
 
 ## License

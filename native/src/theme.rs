@@ -41,7 +41,7 @@ use crate::{
    params,
 };
 
-const POLL: Duration = Duration::from_millis(500);
+const POLL: Duration = Duration::from_millis(1500);
 /// The largest theme file read; `@image` data URLs make some big.
 const MAX_THEME_BYTES: u64 = 48 * 1024 * 1024;
 

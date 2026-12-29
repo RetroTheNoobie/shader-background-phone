@@ -20,6 +20,9 @@ fn installed_themes_translate() {
       shader.params = params::types(&theme.params);
       match background::build(shader, theme.image.as_deref(), &theme.images) {
          Ok(made) => { std::fs::write(format!("{out}/{name}.main.frag"), &made.main.code).unwrap(); if let Some(state) = &made.state { std::fs::write(format!("{out}/{name}.state.frag"), &state.code).unwrap(); }
+            params::set_params(&theme.params);
+            let uniforms = crate::shader::Uniforms { param: params::block(), date: [2026.0, 11.0, 29.0, 80000.0], ..Default::default() };
+            std::fs::write(format!("{out}/{name}.block"), unsafe { std::slice::from_raw_parts((&raw const uniforms).cast::<u8>(), size_of_val(&uniforms)) }).unwrap();
             eprintln!("{name}: ok, {} bytes, state {}, buffer '{}', picture '{}' {:?}", made.main.code.len(), made.state.is_some(), made.main.buffer, made.main.image, made.image.map(|i| (i.width, i.height))); },
          Err(err) => failed.push(format!("{name}: {err}")),
       }

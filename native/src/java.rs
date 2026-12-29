@@ -61,6 +61,7 @@ pub fn start() {
             native("uniforms", "(Ljava/nio/ByteBuffer;FFFFFFFFF)V", uniforms as *mut c_void),
             native("log", "(ILjava/lang/String;)V", log as *mut c_void),
             native("wanted", "()Z", wanted as *mut c_void),
+            native("mark", "(Z)V", mark as *mut c_void),
          ])?;
          *loaded = Some(env.new_global_ref(&class)?);
       }
@@ -116,4 +117,5 @@ extern "system" fn uniforms(env: JNIEnv, _: JClass, into: JByteBuffer, w: jfloat
    });
 }
 extern "system" fn log(mut env: JNIEnv, _: JClass, level: jint, text: JString) { crate::guard((), || if let Ok(text) = env.get_string(&text) { crate::log(level.unsigned_abs(), &String::from(text)); }); }
-extern "system" fn wanted(_: JNIEnv, _: JClass) -> jboolean { u8::from(WANTED.load(Ordering::Acquire)) }
+extern "system" fn wanted(_: JNIEnv, _: JClass) -> jboolean { u8::from(WANTED.load(Ordering::Acquire) && !crate::HELD.load(Ordering::Acquire)) }
+extern "system" fn mark(_: JNIEnv, _: JClass, drawing: jboolean) { crate::guard((), || crate::mark(drawing != 0)); }
